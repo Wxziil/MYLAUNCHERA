@@ -12,10 +12,8 @@ jobs:
 
       - name: Find and unzip project
         run: |
-          echo "Files in repo:"; ls -la
           ZIP=$(find . -maxdepth 3 -iname "*.zip" -not -path "./.git/*" | head -1)
-          if [ -z "$ZIP" ]; then echo "::error::В репозитории нет .zip файла. Загрузи MaterialLauncher.zip через Add file -> Upload files"; exit 1; fi
-          echo "Using $ZIP"
+          if [ -z "$ZIP" ]; then echo "::error::Нет .zip файла в репозитории"; exit 1; fi
           mkdir -p _proj && unzip -q "$ZIP" -d _proj
           SETTINGS=$(find _proj -name settings.gradle.kts | head -1)
           if [ -z "$SETTINGS" ]; then echo "::error::В zip нет settings.gradle.kts"; exit 1; fi
@@ -26,6 +24,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
@@ -34,16 +35,16 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --console=plain 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Show errors
         if: failure()
         run: |
-          grep -E "^e: |What went wrong|error:|Execution failed|Could not" -A2 build.log | head -60 > errors.txt || true
-          cat errors.txt >> $GITHUB_STEP_SUMMARY
-          while IFS= read -r line; do echo "::error::$line"; done < <(head -30 errors.txt)
+          MSG=$(grep -E "^e: |What went wrong|licen|Could not" -A3 build.log | head -14 | tr '\n' ' ' | cut -c1-1500)
+          echo "::error title=ОШИБКА СБОРКИ::$MSG"
+          grep -E "^e: |What went wrong|licen|Could not" -A3 build.log | head -40 >> $GITHUB_STEP_SUMMARY || true
 
       - uses: actions/upload-artifact@v4
         with:
           name: MaterialLauncher-apk
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk

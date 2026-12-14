@@ -10,8 +10,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project
-        run: unzip -q MaterialLauncher.zip
+      - name: Find and unzip project
+        run: |
+          echo "Files in repo:"; ls -la
+          ZIP=$(find . -maxdepth 3 -iname "*.zip" -not -path "./.git/*" | head -1)
+          if [ -z "$ZIP" ]; then echo "::error::В репозитории нет .zip файла. Загрузи MaterialLauncher.zip через Add file -> Upload files"; exit 1; fi
+          echo "Using $ZIP"
+          mkdir -p _proj && unzip -q "$ZIP" -d _proj
+          SETTINGS=$(find _proj -name settings.gradle.kts | head -1)
+          if [ -z "$SETTINGS" ]; then echo "::error::В zip нет settings.gradle.kts"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
 
       - uses: actions/setup-java@v4
         with:
@@ -25,10 +33,10 @@ jobs:
           gradle-version: 8.9
 
       - name: Build APK
-        working-directory: MaterialLauncher
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: MaterialLauncher-apk
-          path: MaterialLauncher/app/build/outputs/apk/release/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk

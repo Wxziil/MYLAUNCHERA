@@ -32,7 +32,16 @@ jobs:
 
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --console=plain 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Show errors
+        if: failure()
+        run: |
+          grep -E "^e: |What went wrong|error:|Execution failed|Could not" -A2 build.log | head -60 > errors.txt || true
+          cat errors.txt >> $GITHUB_STEP_SUMMARY
+          while IFS= read -r line; do echo "::error::$line"; done < <(head -30 errors.txt)
 
       - uses: actions/upload-artifact@v4
         with:
